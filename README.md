@@ -5,6 +5,8 @@
 一个 Windows 桌面悬浮小窗：**通过电脑蓝牙直接控制酷态科 10 号 Ultra 充电器**（型号 `njcuk.fitting.ad1204`）。
 不经过米家云端控制——扫码只用来换取本地蓝牙凭据，之后全部走本地 BLE；界面上能控，脚本 / AI 也能通过本地 HTTP API 控制。
 
+> **English**: A Windows desktop widget for the CUKTECH 10 Ultra charger (`njcuk.fitting.ad1204`): local BLE control, live port telemetry, over-voltage guard with CSV audit log, auto-stop when fully charged, and a local HTTP API / CLI.
+
 ![仪表盘](docs/screenshots/dashboard.png)
 
 **它解决什么问题**：10 号 Ultra 的旧固件在极低概率下会让端口卡在 20V 不协商，小电流设备（耳机、键鼠）插上去有烧毁风险。
@@ -366,7 +368,7 @@ node --check web\app.js
 - 展开动画前约 0.32 秒的停顿是故意的：WebView2 透明窗改尺寸后画面需要 0.2~0.45 秒刷新，立即播动画会被吞掉。
 - 透明窗口缩放采用「先隐藏 → 改尺寸 → 显示」（`backend/dock.py`），否则 WebView2 透明底会失效露出白底。
 - exe 为未签名 PyInstaller 单文件。
-- 电源事件 / 真实 Windows 休眠恢复的离线检测：逻辑经单测覆盖，睡眠场景由用户在真机验证（见 `docs/`）。
+- 电源事件 / 真实 Windows 休眠恢复的离线检测：逻辑经单测覆盖，并在 2026-12-22 真机实测通过（电脑睡眠 2 分钟以上再唤醒 → 托盘弹出「过压防护离线提醒」、设置页显示离线时段并标注「疑似电脑休眠/系统挂起」）。
 
 ## 排障
 
