@@ -122,16 +122,26 @@ ifr.addEventListener('load', async () => {
     ok('login modal closed', q('#loginModal').hidden);
 
     // 7. 置顶开关（悬浮球模式下图钉固定为置顶，先关掉悬浮球再测）
+    // 说明：页面靠 1 秒轮询同步 ui 偏好，慢机器/CI 上固定 sleep 可能等不到，这里改成轮询等待条件成立
+    const waitFor = async (pred, ms = 6000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        try { if (await pred()) return true; } catch (e) { /* ignore */ }
+        await sleep(200);
+      }
+      return false;
+    };
     await fetch('/api/ui', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ dock_ball: false }) });
-    await sleep(900);
+    await waitFor(() => !String(q('#btnPin').title || '').includes('贴边悬浮球模式'));
     const before = (await api('/api/ui')).ui.always_on_top;
     q('#btnPin').click();
-    await sleep(700);
+    const toggled = await waitFor(async () => (await api('/api/ui')).ui.always_on_top !== before);
     const after = (await api('/api/ui')).ui.always_on_top;
-    ok('pin toggled', before !== after, `${before} -> ${after}`);
-    q('#btnPin').click(); await sleep(700);
+    ok('pin toggled', toggled && before !== after, `${before} -> ${after}`);
+    q('#btnPin').click();
+    await waitFor(async () => (await api('/api/ui')).ui.always_on_top === before);
     await fetch('/api/ui', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ dock_ball: true }) });
-    await sleep(900);
+    await waitFor(() => q('#btnPin').classList.contains('on'));
     ok('pin forced on with dock', q('#btnPin').classList.contains('on'), q('#btnPin').title);
 
     // 9. 过压防护（设置页 + 模拟注入 + 自动切断）
