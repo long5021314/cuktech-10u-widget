@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>selftest</title>
+<style>body{background:#111;color:#ddd;font:13px Consolas,monospace}#wrap{width:366px;height:524px}iframe{width:366px;height:524px;border:1px solid #333}</style>
+</head>
+<body>
+<div id="wrap"><iframe id="f" src="/"></iframe></div>
+<pre id="result">RUNNING</pre>
+<script>
+const out = [];
+const ok = (name, cond, extra = '') => { out.push((cond ? 'PASS ' : 'FAIL ') + name + (extra ? ' :: ' + extra : '')); document.getElementById('result').textContent = out.join('\n'); };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const ifr = document.getElementById('f');
+let errs = [];
+
+function text(el) { return (el && el.textContent || '').trim(); }
+
+ifr.addEventListener('load', async () => {
+  const w = ifr.contentWindow, d = w.document;
+  w.addEventListener('error', (e) => errs.push(e.message));
+  const D = w.__dbg;
+  try {
+    await sleep(2800);
+    const q = (s) => d.querySelector(s);
+    const api = async (p) => (await (await fetch(p)).json());
+
+    // 1. 初始渲染
+    let st = await api('/api/state');
+    ok('initial ready', st.devices[0].phase === 'ready');
+    ok('C1 card active class', q('.port[data-port="c1"]').classList.contains('on'));
+    ok('C1 shows power', parseFloat(text(q('.port[data-port="c1"] [data-role="w"]'))) > 10, text(q('.port[data-port="c1"] [data-role="w"]')));
+    ok('total power shown', parseFloat(text(q('#totalW'))) > 10, text(q('#totalW')));
+    ok('C2 idle class not on', !q('.port[data-port="c2"]').classList.contains('on'));
+    // 1b. v0.8.0：设备类型推测已全部移除
+    ok('device kind removed from snapshot', !('device_kind' in (st.devices[0].ports.c1 || {})), JSON.stringify(Object.keys(st.devices[0].ports.c1 || {})));
+    ok('no kind tag in DOM', !q('.port [data-role="kind"]'));
+    ok('port sheet has no kind row', !q('#sheetKind'));
+
+    // 2. 端口开关：点 C2 的开关
+    const t2 = q('.port[data-port="c2"] [data-role="toggle"]');
+    ok('C2 toggle checked', t2.checked === true);
+    const origDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
+    t2.click(); // 触发 change → POST
+    await sleep(900);
+    ok('toast after toggle', !q('#toast').hidden, text(q('#toast')));
+    await sleep(1800);
+    st = await api('/api/state');
+    ok('API C2 off', st.devices[0].ports.c2.enabled === false);
+    ok('DOM C2 disabled', q('.port[data-port="c2"]').classList.contains('disabled'));
+    t2.click();
+    await sleep(2600);
+    st = await api('/api/state');
+    ok('API C2 on again', st.devices[0].ports.c2.enabled === true);
+
+    // 3. 端口详情弹层 + 倒计时
+    q('.port[data-port="c3"]').click();
+    await sleep(300);
+    ok('sheet visible', !q('#portSheet').hidden);
+    ok('sheet badge C3', text(q('#sheetBadge')) === 'C3');
+    d.querySelector('#cdChips button[data-min="30"]').click();
+    await sleep(2600);
+    st = await api('/api/state');
+    ok('API C3 countdown=30', st.devices[0].ports.c3.countdown === 30, String(st.devices[0].ports.c3.countdown));
+    ok('sheet cd hint', text(q('#sheetCdHint')).includes('30'), text(q('#sheetCdHint')));
+    d.querySelector('#cdChips button[data-min="0"]').click();
+    await sleep(2400);
+    st = await api('/api/state');
+    ok('API C3 countdown=0', st.devices[0].ports.c3.countdown === 0);
+    q('#sheetClose').click();
+    await sleep(250);
+    ok('sheet hidden', q('#portSheet').hidden);
+
+    // 4. 设置页：场景 / 语言 / 开关
+    d.querySelector('#tabs button[data-tab="settings"]').click();
+    await sleep(400);
+    ok('settings page shown', !q('#pageSettings').hidden && q('#pageDash').hidden);
+    // 连接诊断统计（v0.7.0）
+    const conn = st.devices[0].conn || {};
+    ok('conn stats present', conn.drops === 0 && conn.ever_ready === true && typeof conn.last_ready_ts === 'number', JSON.stringify(conn));
+    ok('settings conn drops shows never', text(q('#connDrops')) === '从未', text(q('#connDrops')));
+    ok('settings conn last ready shown', text(q('#connLastReady')) !== '—', text(q('#connLastReady')));
+    d.querySelector('.scene[data-scene="4"]').click();
+    await sleep(2600);
+    st = await api('/api/state');
+    ok('API scene=4', st.devices[0].settings.scene === 4);
+    ok('DOM scene active', q('.scene[data-scene="4"]').classList.contains('active'));
+    d.querySelector('#langChips button[data-val="0"]').click();
+    await sleep(2600);
+    st = await api('/api/state');
+    ok('API language=0', st.devices[0].settings.language === 0);
+    d.querySelector('#swUsba').click();
+    await sleep(2600);
+    st = await api('/api/state');
+    ok('API usb_a_low_current=1', st.devices[0].settings.usb_a_low_current === 1);
+    // 恢复
+    d.querySelector('.scene[data-scene="1"]').click(); await sleep(2400);
+    d.querySelector('#langChips button[data-val="1"]').click(); await sleep(2400);
+    d.querySelector('#swUsba').click(); await sleep(2400);
+    st = await api('/api/state');
+    ok('restore settings', st.devices[0].settings.scene === 1 && st.devices[0].settings.language === 1 && st.devices[0].settings.usb_a_low_current === 0);
+    d.querySelector('#tabs button[data-tab="dash"]').click();
+    await sleep(400);
+    ok('back to dash', !q('#pageDash').hidden);
+
+    // 5. 设备菜单
+    q('#devChip').click();
+    await sleep(200);
+    ok('menu open', !q('#devMenu').hidden);
+    ok('menu has device item', d.querySelectorAll('#menuDevices .menu-item').length >= 1);
+    d.querySelector('#devChip').click();
+    await sleep(200);
+    ok('menu closed', q('#devMenu').hidden);
+
+    // 6. 添加设备（演示模式下后端拒绝 → 显示错误态弹窗）
+    q('#devChip').click(); await sleep(150);
+    q('#menuAdd').click();
+    await sleep(1600);
+    ok('login modal open', !q('#loginModal').hidden);
+    ok('login modal shows error (demo)', !!q('#loginBody .err-orb'), text(q('#loginBody')).slice(0, 50));
+    q('#loginClose').click();
+    await sleep(400);
+    ok('login modal closed', q('#loginModal').hidden);
+
+    // 7. 置顶开关（悬浮球模式下图钉固定为置顶，先关掉悬浮球再测）
+    await fetch('/api/ui', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ dock_ball: false }) });
+    await sleep(900);
+    const before = (await api('/api/ui')).ui.always_on_top;
+    q('#btnPin').click();
+    await sleep(700);
+    const after = (await api('/api/ui')).ui.always_on_top;
+    ok('pin toggled', before !== after, `${before} -> ${after}`);
+    q('#btnPin').click(); await sleep(700);
+    await fetch('/api/ui', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ dock_ball: true }) });
+    await sleep(900);
+    ok('pin forced on with dock', q('#btnPin').classList.contains('on'), q('#btnPin').title);
+
+    // 9. 过压防护（设置页 + 模拟注入 + 自动切断）
+    d.querySelector('#tabs button[data-tab="settings"]').click();
+    await sleep(400);
+    ok('guard switch on by default', q('#swGuard').checked === true);
+    ok('guard ports c1/c2 active', d.querySelector('#guardPortChips [data-gport="c1"]').classList.contains('active')
+      && d.querySelector('#guardPortChips [data-gport="c2"]').classList.contains('active')
+      && !d.querySelector('#guardPortChips [data-gport="c3"]').classList.contains('active'));
+    ok('guard hint monitoring', text(q('#guardHint')) === '监控中', text(q('#guardHint')));
+    ok('guard live shows rule', text(q('#guardLive')).includes('15.0 V') && text(q('#guardLive')).includes('已自动断电') === false, text(q('#guardLive')).slice(0, 80));
+    st = await api('/api/state');
+    ok('guard alive heartbeat', st.devices[0].guard.alive === true, String(st.devices[0].guard.heartbeat_age));
+    ok('guard strict off by default', st.devices[0].guard.strict === false && q('#swGuardStrict').checked === false);
+    // 端口多选
+    d.querySelector('#guardPortChips [data-gport="c3"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard ports add c3', JSON.stringify(st.devices[0].guard.ports) === '["c1","c2","c3"]', JSON.stringify(st.devices[0].guard.ports));
+    d.querySelector('#guardPortChips [data-gport="c3"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard ports remove c3', JSON.stringify(st.devices[0].guard.ports) === '["c1","c2"]');
+    // 阈值
+    d.querySelector('#guardVChips [data-gv="18"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard voltage 18', st.devices[0].guard.voltage === 18);
+    d.querySelector('#guardVChips [data-gv="15"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard voltage back 15', st.devices[0].guard.voltage === 15);
+    d.querySelector('#guardAChips [data-ga="0.5"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard current 0.5', st.devices[0].guard.current === 0.5);
+    d.querySelector('#guardAChips [data-ga="0.2"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard current back 0.2', st.devices[0].guard.current === 0.2);
+    d.querySelector('#guardHChips [data-gh="3"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard hold 3', st.devices[0].guard.hold === 3);
+    d.querySelector('#guardHChips [data-gh="1"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard hold back 1 (default)', st.devices[0].guard.hold === 1);
+    // 严格模式：切换后电流 chips 置灰、文案切换
+    d.querySelector('#swGuardStrict').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard strict true', st.devices[0].guard.strict === true);
+    ok('guard strict live text', text(q('#guardLive')).includes('严格模式'), text(q('#guardLive')).slice(0, 90));
+    ok('guard current chips disabled in strict', d.querySelector('#guardAChips [data-ga="0.2"]').disabled === true);
+    d.querySelector('#swGuardStrict').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('guard strict back off', st.devices[0].guard.strict === false);
+    // 仪表盘：监控口的盾牌标记
+    d.querySelector('#tabs button[data-tab="dash"]').click();
+    await sleep(400);
+    ok('C1 armed class', q('.port[data-port="c1"]').classList.contains('armed'));
+    ok('shield visible on c1', w.getComputedStyle(q('.port[data-port="c1"] [data-role="shield"]')).display !== 'none');
+    ok('shield hidden on c3', w.getComputedStyle(q('.port[data-port="c3"] [data-role="shield"]')).display === 'none');
+    // 模拟 20V 小电流（演示按钮只在设置页出现）
+    d.querySelector('#tabs button[data-tab="settings"]').click();
+    await sleep(400);
+    const simBtn = d.querySelector('#guardSimRow [data-gsim="c2"]');
+    ok('guard sim button present (demo)', !!simBtn && !q('#guardSimRow').hidden);
+    // 等待判定过程中能看到 pending 计时
+    simBtn.click();
+    let sawPending = false;
+    for (let i = 0; i < 14; i++) {
+      await sleep(300);
+      st = await api('/api/state');
+      if (st.devices[0].guard.pending && st.devices[0].guard.pending.c2 != null) sawPending = true;
+      if (st.devices[0].guard.trips >= 1) break;
+    }
+    ok('guard pending observed', sawPending);
+    st = await api('/api/state');
+    ok('guard tripped: c2 disabled', st.devices[0].ports.c2.enabled === false, JSON.stringify(st.devices[0].ports.c2));
+    ok('guard trips=1', st.devices[0].guard.trips === 1, JSON.stringify(st.devices[0].guard));
+    ok('guard event ok', st.devices[0].guard.events[0] && st.devices[0].guard.events[0].ok === true
+      && st.devices[0].guard.events[0].port === 'c2');
+    for (let i = 0; i < 12; i++) {
+      await sleep(250);
+      if (text(q('#toast')).includes('过压防护')) break;
+    }
+    ok('guard toast shown', !q('#toast').hidden && text(q('#toast')).includes('过压防护'), text(q('#toast')));
+    ok('guard live shows event', text(q('#guardLive')).includes('已切断') && text(q('#guardLive')).includes('20.0V'), text(q('#guardLive')));
+    // 触发记录落盘（v0.8.2）
+    await sleep(400);
+    st = await api('/api/state');
+    ok('guard log_total>=1', Number(st.devices[0].guard.log_total) >= 1, String(st.devices[0].guard.log_total));
+    ok('guard log_file csv', String(st.devices[0].guard.log_file).endsWith('guard-events.csv'), String(st.devices[0].guard.log_file));
+    const glog = await api(`/api/devices/${st.devices[0].id}/guard/log?limit=5`);
+    ok('guard log api snapshot', glog.count >= 1 && glog.events[0].port === 'c2' && !!glog.events[0].snapshot
+      && glog.events[0].snapshot.ports.c2.voltage === 20, JSON.stringify(glog.events[0] || {}).slice(0, 140));
+    await sleep(1100);
+    ok('guard live shows persisted line', text(q('#guardLive')).includes('guard-events.csv')
+      && text(q('#guardLive')).includes('已落盘'), text(q('#guardLive')).slice(-180));
+    // 回仪表盘：端口卡片显示「防护切断」
+    d.querySelector('#tabs button[data-tab="dash"]').click();
+    await sleep(600);
+    ok('C2 card shows 防护切断', text(q('.port[data-port="c2"] [data-role="proto"]')) === '防护切断', text(q('.port[data-port="c2"] [data-role="proto"]')));
+    ok('C2 card disabled', q('.port[data-port="c2"]').classList.contains('disabled'));
+
+    // 9b. 充满自动停（v0.6.0 分口独立开关）
+    d.querySelector('#tabs button[data-tab="settings"]').click();
+    await sleep(400);
+    st = await api('/api/state');
+    ok('auto stop switch on by default', q('#swAutoStop').checked === true && st.devices[0].auto_stop.enabled === true);
+    ok('auto stop default ports all 4', JSON.stringify(st.devices[0].auto_stop.ports) === '["c1","c2","c3","a"]', JSON.stringify(st.devices[0].auto_stop.ports));
+    ok('auto stop port chips all active', ['c1', 'c2', 'c3', 'a'].every((p) => d.querySelector(`#autoStopPortChips [data-asport="${p}"]`).classList.contains('active')));
+    d.querySelector('#autoStopPortChips [data-asport="a"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('auto stop port a off', JSON.stringify(st.devices[0].auto_stop.ports) === '["c1","c2","c3"]', JSON.stringify(st.devices[0].auto_stop.ports));
+    ok('auto stop live lists ports', text(q('#autoStopLive')).includes('C1 / C2 / C3'), text(q('#autoStopLive')).slice(0, 110));
+    d.querySelector('#autoStopPortChips [data-asport="a"]').click();
+    await sleep(700);
+    st = await api('/api/state');
+    ok('auto stop port a restored', JSON.stringify(st.devices[0].auto_stop.ports) === '["c1","c2","c3","a"]');
+    q('#swAutoStop').click();
+    await sleep(700);
+    ok('auto stop off disables port chips', q('#swAutoStop').checked === false && d.querySelector('#autoStopPortChips [data-asport="c1"]').disabled === true);
+    q('#swAutoStop').click();
+    await sleep(700);
+    ok('auto stop back on', q('#swAutoStop').checked === true && d.querySelector('#autoStopPortChips [data-asport="c1"]').disabled === false);
+
+    // 9c. 防护离线提醒（v0.8.2：断开后提示「防护离线」，恢复后提示已恢复）
+    const devIdNow = (await api('/api/state')).devices[0].id;
+    await fetch(`/api/devices/${devIdNow}/disconnect`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+    for (let i = 0; i < 24; i++) {
+      await sleep(250);
+      st = await api('/api/state');
+      if (st.devices[0].phase === 'paused') break;
+    }
+    await sleep(1400);
+    ok('guard hint offline', text(q('#guardHint')) === '防护离线', text(q('#guardHint')));
+    ok('guard live offline line', text(q('#guardLive')).includes('防护当前离线'), text(q('#guardLive')).slice(0, 180));
+    ok('guard offline toast', !q('#toast').hidden && text(q('#toast')).includes('过压防护离线'), text(q('#toast')));
+    ok('C1 shield offline style', q('.port[data-port="c1"]').classList.contains('guard-offline'));
+    await fetch(`/api/devices/${devIdNow}/connect`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+    for (let i = 0; i < 40; i++) {
+      await sleep(300);
+      st = await api('/api/state');
+      if (st.devices[0].phase === 'ready' && st.devices[0].guard.active === true) break;
+    }
+    await sleep(1400);
+    ok('guard hint back monitoring', text(q('#guardHint')) === '监控中', text(q('#guardHint')));
+    ok('C1 shield back online', !q('.port[data-port="c1"]').classList.contains('guard-offline'));
+    st = await api('/api/state');
+    ok('guard trips kept after reconnect', st.devices[0].guard.trips === 1, JSON.stringify(st.devices[0].guard));
+
+    // 10. 外观与悬浮球（ui 偏好）
+    d.querySelector('#tabs button[data-tab="settings"]').click();
+    await sleep(400);
+    const look = d.querySelector('#lookCard');
+    ok('look card present', !!look);
+    ok('dock switch on by default', q('#swDockBall').checked === true);
+    // 10b. 电量小组件 / 设备电量弹层已移除（v0.8.1）
+    ok('battery widget removed', !q('#dwidget') && !q('#batterySheet'));
+    ok('collapsed style chips removed', !q('#dockStyleChips'));
+    const batRes = await fetch('/api/battery');
+    ok('battery api removed', batRes.status === 404, String(batRes.status));
+    d.querySelector('#bgChips [data-bgv="blur"]').click();
+    await sleep(700);
+    let ui = (await api('/api/ui')).ui;
+    ok('background=blur', ui.background === 'blur', JSON.stringify(ui));
+    ok('data-bg attr blur', d.documentElement.dataset.bg === 'blur');
+    d.querySelector('#bgChips [data-bgv="clear"]').click();
+    await sleep(700);
+    ui = (await api('/api/ui')).ui;
+    ok('background=clear', ui.background === 'clear' && d.documentElement.dataset.bg === 'clear');
+    d.querySelector('#bgChips [data-bgv="solid"]').click();
+    await sleep(700);
+    ui = (await api('/api/ui')).ui;
+    ok('background back solid', ui.background === 'solid');
+    q('#swDockBall').click();
+    await sleep(700);
+    ui = (await api('/api/ui')).ui;
+    ok('dock_ball off', ui.dock_ball === false, JSON.stringify(ui));
+    q('#swDockBall').click();
+    await sleep(700);
+    ui = (await api('/api/ui')).ui;
+    ok('dock_ball back on', ui.dock_ball === true);
+    // 非法值
+    const badRes = await fetch('/api/ui', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ background: 'neon' }) });
+    ok('invalid background rejected', badRes.status === 400, String(badRes.status));
+    // 小球 DOM：在 366 宽窗口里应隐藏
+    ok('ball hidden in panel mode', w.getComputedStyle(q('#ball')).display === 'none' && !d.documentElement.classList.contains('ball-mode'));
+    const ballTotal = (await api('/api/state')).devices[0].total_power;
+    ok('ball shows total power', Math.abs(Number(text(q('#ballW'))) - ballTotal) <= 8, `${text(q('#ballW'))} vs ${ballTotal}`);
+    // 过场动画钩子（dock.py 收起前会调 __dockAnim）
+    ok('dockAnim hook present', typeof w.__dockAnim === 'function');
+    ok('dockAnim out ok', w.__dockAnim('out') === true);
+    await sleep(230);
+    ok('panel animating out (transform set)', (() => {
+      const t = w.getComputedStyle(q('.app')).transform;
+      return t && t !== 'none';
+    })(), w.getComputedStyle(q('.app')).transform);
+    ok('dockAnim cancel ok', w.__dockAnim('cancel') === true);
+    await sleep(220);
+    ok('panel restored after cancel', (() => {
+      const cs = w.getComputedStyle(q('.app'));
+      return (cs.transform === 'none' || cs.transform === 'matrix(1, 0, 0, 1, 0, 0)') && Math.abs(Number(cs.opacity) - 1) < 0.01;
+    })(), w.getComputedStyle(q('.app')).transform + ' / ' + w.getComputedStyle(q('.app')).opacity);
+    ok('dockAnim clear ok', w.__dockAnim('clear') === true);
+
+    // 8. 默认无 JS 报错
+    ok('no JS errors', errs.length === 0, errs.join(' | '));
+  } catch (e) {
+    ok('exception', false, e && e.stack || String(e));
+  }
+  out.push('DONE');
+  document.getElementById('result').textContent = out.join('\n');
+  document.title = out.some(x => x.startsWith('FAIL')) ? 'FAILED' : 'ALLPASS';
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-ball-dock="right">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>酷态科 10U 悬浮窗</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app" id="app">
+  <!-- 透明模式的壁纸底（视频/图片由 /api/wallpaper/meta 驱动，跟随 Wallpaper Engine） -->
+  <div class="bg-wall" id="bgWall" aria-hidden="true">
+    <video id="bgVideo" muted loop playsinline preload="auto" tabindex="-1"></video>
+    <img id="bgImg" alt="" draggable="false">
+  </div>
+  <!-- 顶栏（拖动区） -->
+  <header class="top" id="topBar">
+    <div class="logo" title="Cuktech Widget">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+        <path d="M13.2 2.2 4.9 13.1c-.3.4 0 .9.5.9h4.9l-1.1 7.2c-.1.6.7.9 1 .4l8.4-11c.3-.4 0-.9-.5-.9h-5l1.1-6.7c.1-.6-.7-.9-1-.3Z" fill="currentColor"/>
+      </svg>
+    </div>
+    <button class="devchip" id="devChip" title="切换 / 添加设备">
+      <span class="dot" id="devDot"></span>
+      <span class="devname" id="devName">连接中…</span>
+      <svg class="chev" viewBox="0 0 24 24" width="12" height="12"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <span class="dragGrip" id="dragGrip" title="按住拖动面板；拖到屏幕边会缩成半圆停靠">⋮⋮</span>
+    <div class="top-actions">
+      <button class="icon-btn" id="btnPin" title="窗口置顶">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M9 3h6l-1 6 3.5 3.5v1.5H13v6l-1 1-1-1v-6H6.5V12.5 9L10 9 9 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" id="btnMin" title="最小化">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 设备下拉菜单 -->
+  <div class="menu" id="devMenu" hidden>
+    <div class="menu-title">我的设备</div>
+    <div id="menuDevices"></div>
+    <div class="menu-sep"></div>
+    <button class="menu-item" id="menuAdd">
+      <span class="plus">＋</span><span>添加设备（米家扫码）</span>
+    </button>
+  </div>
+
+  <!-- 无设备空状态 -->
+  <section class="empty" id="emptyView" hidden>
+    <div class="empty-orb">
+      <svg viewBox="0 0 24 24" width="30" height="30"><path d="M13.2 2.2 4.9 13.1c-.3.4 0 .9.5.9h4.9l-1.1 7.2c-.1.6.7.9 1 .4l8.4-11c.3-.4 0-.9-.5-.9h-5l1.1-6.7c.1-.6-.7-.9-1-.3Z" fill="currentColor"/></svg>
+    </div>
+    <h2>还没有充电器</h2>
+    <p>用米家 App 扫码登录小米账号，<br>把酷态科 10 号 Ultra 加进来。</p>
+    <button class="btn primary" id="btnEmptyAdd">添加设备</button>
+    <small class="empty-hint">也可以之后在右上角设备菜单里随时添加</small>
+  </section>
+
+  <!-- 仪表盘页 -->
+  <main class="page" id="pageDash">
+    <section class="hero" id="hero">
+      <div class="hero-top">
+        <span class="eyebrow">实时总功率</span>
+        <span class="badge live" id="liveBadge"><i></i><span id="liveText">LIVE</span></span>
+      </div>
+      <div class="hero-main">
+        <div class="bigw">
+          <span id="totalW">0.0</span><span class="unit">W</span>
+        </div>
+        <div class="ring">
+          <svg viewBox="0 0 84 84" width="84" height="84">
+            <defs>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#4adeff"/>
+                <stop offset="1" stop-color="#8b7cff"/>
+              </linearGradient>
+            </defs>
+            <circle cx="42" cy="42" r="34" class="ring-track"/>
+            <circle cx="42" cy="42" r="34" class="ring-val" id="ringVal"/>
+          </svg>
+          <div class="ring-center"><b id="ringPct">0%</b><span>120W</span></div>
+        </div>
+      </div>
+      <canvas id="spark" height="36"></canvas>
+      <div class="hero-foot">
+        <span id="heroSub">四口 · 等待数据</span>
+        <span id="fwText">固件 —</span>
+      </div>
+      <div class="hero-overlay" id="heroOverlay" hidden>
+        <div class="ov-text" id="heroOverlayText"></div>
+        <button class="btn small" id="heroOverlayBtn">重新连接</button>
+      </div>
+    </section>
+
+    <section class="ports" id="ports"></section>
+  </main>
+
+  <!-- 设置页 -->
+  <main class="page scroll" id="pageSettings" hidden>
+    <section class="card" id="guardCard">
+      <div class="card-head"><h3>过压防护</h3><span class="hint" id="guardHint">—</span></div>
+      <div class="row">
+        <div><div class="row-label">自动断电保护</div><small>高压口上有小电流取电（如耳机误接 20V）时自动切断；0A 空载（电脑充满/待机）不切</small></div>
+        <label class="switch"><input type="checkbox" id="swGuard"><i></i></label>
+      </div>
+      <div class="row">
+        <div><div class="row-label">严格模式</div><small>监控口只接耳机/键鼠时开：电压到阈值就切，不管电流</small></div>
+        <label class="switch"><input type="checkbox" id="swGuardStrict"><i></i></label>
+      </div>
+      <div class="row col">
+        <span class="row-label">监控端口 <span class="hint">只勾接小电流设备的口</span></span>
+        <div class="chips" id="guardPortChips">
+          <button data-gport="c1">C1</button>
+          <button data-gport="c2">C2</button>
+          <button data-gport="c3">C3</button>
+          <button data-gport="a">A</button>
+        </div>
+      </div>
+      <div class="row col">
+        <span class="row-label">触发条件 <span class="hint">三项同时满足并持续（0A 空载不算小电流）</span></span>
+        <div class="chips guard-rule" id="guardVChips">
+          <span class="rule-tag">电压 ≥</span>
+          <button data-gv="9">9V</button><button data-gv="12">12V</button><button data-gv="15">15V</button><button data-gv="18">18V</button>
+        </div>
+        <div class="chips guard-rule" id="guardAChips">
+          <span class="rule-tag">电流 ≤</span>
+          <button data-ga="0.1">0.1A</button><button data-ga="0.2">0.2A</button><button data-ga="0.5">0.5A</button>
+        </div>
+        <div class="chips guard-rule" id="guardHChips">
+          <span class="rule-tag">持续</span>
+          <button data-gh="1">1s</button><button data-gh="2">2s</button><button data-gh="3">3s</button><button data-gh="5">5s</button>
+        </div>
+      </div>
+      <div class="guard-live" id="guardLive"></div>
+      <div class="btn-row" id="guardSimRow" hidden></div>
+    </section>
+
+    <section class="card" id="autoStopCard">
+      <div class="card-head"><h3>充满自动停</h3><span class="hint" id="autoStopHint">—</span></div>
+      <div class="row">
+        <div><div class="row-label">充满后自动断电</div><small>20V 档设备（笔记本等）电流降到 0A 并持续设定时间 → 自动关闭该口，防止整夜满电；各口可独立开关</small></div>
+        <label class="switch"><input type="checkbox" id="swAutoStop"><i></i></label>
+      </div>
+      <div class="row col">
+        <span class="row-label">自动停端口 <span class="hint">逐口独立生效；取消勾选的口不计时、不自动断电</span></span>
+        <div class="chips" id="autoStopPortChips">
+          <button data-asport="c1">C1</button>
+          <button data-asport="c2">C2</button>
+          <button data-asport="c3">C3</button>
+          <button data-asport="a">A</button>
+        </div>
+      </div>
+      <div class="row col">
+        <span class="row-label">0A 空载持续 <span class="hint">电压 ≥ 15V 才算，低压空口不计时</span></span>
+        <div class="chips" id="autoStopMinChips">
+          <button data-asmin="5">5 分钟</button>
+          <button data-asmin="10">10 分钟</button>
+          <button data-asmin="20">20 分钟</button>
+          <button data-asmin="30">30 分钟</button>
+        </div>
+      </div>
+      <div class="guard-live" id="autoStopLive"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>场景模式</h3><span class="hint" id="sceneHint"></span></div>
+      <div class="scenes" id="scenes">
+        <button class="scene" data-scene="1">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>
+          <b>AI 智能</b><small>自动分配功率</small>
+        </button>
+        <button class="scene" data-scene="2">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M15.5 4.5c-2 .2-4 1.8-4.5 4.2-.1.4-.4.7-.8.8-1 .3-1.7 1.2-1.7 2.3 0 .4-.2.8-.6 1-.8.5-1.2 1.4-1 2.4.1.5-.2 1-.5 1.4-.7.8-.6 2 .2 2.7.9.8 2.3.7 3.2-.1.6-.6 1.5-.9 2.4-.8 1.2.1 2.3-.6 2.7-1.7.2-.5.6-.8 1.1-.9 1.3-.3 2.2-1.5 2-2.8-.1-.6.2-1.2.6-1.6.9-1 .9-2.5-.1-3.3-.5-.4-.7-1-.6-1.6.2-1.2-.1-2.5-1.3-2.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <b>数码生态</b><small>Apple 设备优先</small>
+        </button>
+        <button class="scene" data-scene="3">
+          <svg viewBox="0 0 24 24" width="18" height="18"><rect x="7" y="3" width="10" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 18h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <b>单口模式</b><small>功率集中单口</small>
+        </button>
+        <button class="scene" data-scene="4">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="8" r="2.4" fill="currentColor"/><circle cx="15" cy="16" r="2.4" fill="currentColor"/></svg>
+          <b>均衡模式</b><small>多口均衡输出</small>
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>屏幕与交互</h3></div>
+      <div class="row col">
+        <span class="row-label">息屏时间</span>
+        <div class="chips" id="screenChips">
+          <button data-val="5">1 分钟</button>
+          <button data-val="1">5 分钟</button>
+          <button data-val="2">10 分钟</button>
+          <button data-val="3">30 分钟</button>
+          <button data-val="4">常亮</button>
+        </div>
+      </div>
+      <div class="row col">
+        <span class="row-label">屏幕语言</span>
+        <div class="chips" id="langChips">
+          <button data-val="1">中文</button>
+          <button data-val="0">English</button>
+        </div>
+      </div>
+      <div class="row">
+        <div><div class="row-label">空闲息屏</div><small>没有负载时自动熄屏</small></div>
+        <label class="switch"><input type="checkbox" id="swIdle"><i></i></label>
+      </div>
+      <div class="row">
+        <div><div class="row-label">屏幕方向锁</div><small>锁定当前屏幕显示方向</small></div>
+        <label class="switch"><input type="checkbox" id="swOrient"><i></i></label>
+      </div>
+      <div class="row">
+        <div><div class="row-label">USB-A 小电流</div><small>给耳机、手表等小电流设备充电</small></div>
+        <label class="switch"><input type="checkbox" id="swUsba"><i></i></label>
+      </div>
+    </section>
+
+    <section class="card" id="lookCard">
+      <div class="card-head"><h3>外观与悬浮球</h3><span class="hint" id="lookHint"></span></div>
+      <div class="row col">
+        <span class="row-label">小窗背景</span>
+        <div class="chips" id="bgChips">
+          <button data-bgv="solid">经典</button>
+          <button data-bgv="clear">透明</button>
+          <button data-bgv="blur">模糊</button>
+        </div>
+      </div>
+      <div class="row">
+        <div><div class="row-label">贴边悬浮球</div><small>收起成半透明小球，只显示总功率；鼠标靠近自动展开，离开收回；按住可拖动换位置 / 拖到屏幕边吸附</small></div>
+        <label class="switch"><input type="checkbox" id="swDockBall"><i></i></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>窗口与启动</h3></div>
+      <div class="row">
+        <div><div class="row-label">开机自启</div><small>随 Windows 启动，静默驻留系统托盘</small></div>
+        <label class="switch"><input type="checkbox" id="swAutoStart"><i></i></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>设备</h3><span class="hint" id="devStateHint"></span></div>
+      <div class="kv"><span>型号</span><b id="infoModel">—</b></div>
+      <div class="kv"><span>固件</span><b id="infoFw">—</b></div>
+      <div class="kv"><span>蓝牙地址</span><b id="infoMac">—</b></div>
+      <div class="btn-row">
+        <button class="btn" id="btnReconnect">重新连接</button>
+        <button class="btn" id="btnToggleConn">断开</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn ghost" id="btnRadio">蓝牙复位</button>
+        <button class="btn danger" id="btnRemove">移除设备</button>
+      </div>
+      <div class="kv"><span>累计断线</span><b id="connDrops">从未</b></div>
+      <div class="kv"><span>上次断线</span><b id="connLastDrop">—</b></div>
+      <div class="kv"><span>上次连接</span><b id="connLastReady">—</b></div>
+      <div class="kv"><span>本地接口</span><b class="mono" id="infoApi">127.0.0.1</b></div>
+    </section>
+  </main>
+
+  <!-- 底部导航 -->
+  <nav class="tabs" id="tabs">
+    <button data-tab="dash" class="active">
+      <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 13a8 8 0 1 1 16 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="m12 13 3.5-3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="13" r="1.6" fill="currentColor"/></svg>
+      <span>面板</span>
+    </button>
+    <button data-tab="settings">
+      <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19 12c0-.6.4-1.1.3-1.7l1.4-1.1-1.5-2.6-1.7.4c-.5-.4-1-.8-1.5-1L15.6 4h-3l-.4 1.7c-.5.2-1 .5-1.5.9L9 6.2 7.5 8.8l1.4 1.2c-.1.6.1 1.2.1 1.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 19a7 7 0 0 0 6.1-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
+  <!-- 端口详情（底部弹出） -->
+  <div class="sheet-mask" id="portSheet" hidden>
+    <div class="sheet">
+      <div class="sheet-head">
+        <span class="pbadge" id="sheetBadge">C1</span>
+        <b id="sheetTitle">C1 口</b>
+        <span class="proto idle" id="sheetProto">空闲</span>
+        <button class="icon-btn close" id="sheetClose" title="关闭">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="gauges">
+        <div class="gauge"><span>电压</span><b id="sheetV">0.0<small>V</small></b></div>
+        <div class="gauge"><span>电流</span><b id="sheetA">0.0<small>A</small></b></div>
+        <div class="gauge"><span>功率</span><b id="sheetW">0.0<small>W</small></b></div>
+      </div>
+      <div class="sheet-row">
+        <div><div class="row-label">端口输出</div><small>关闭后该口不供电</small></div>
+        <label class="switch"><input type="checkbox" id="sheetEnable"><i></i></label>
+      </div>
+      <div class="sheet-row col">
+        <div class="row-label">倒计时断电 <span class="hint" id="sheetCdHint"></span></div>
+        <div class="chips" id="cdChips">
+          <button data-min="0">关闭</button>
+          <button data-min="15">15 分</button>
+          <button data-min="30">30 分</button>
+          <button data-min="60">60 分</button>
+          <button data-min="90">90 分</button>
+          <button data-min="120">120 分</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 添加设备 / 扫码登录 -->
+  <div class="modal" id="loginModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <b>添加设备</b>
+        <button class="icon-btn close" id="loginClose" title="关闭">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="loginBody"></div>
+    </div>
+  </div>
+
+  <!-- 贴边悬浮球（收起形态）：Python 端把窗口缩成 68px 小球，页面按窗口宽度自动切换 -->
+  <div class="ball" id="ball">
+    <div class="ball-inner">
+      <span class="ball-num" id="ballW">0</span><span class="ball-u">W</span>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

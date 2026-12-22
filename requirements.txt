@@ -1,0 +1,11 @@
+# 运行时依赖（Windows 10/11，Python 3.11+，开发验证于 Python 3.13）
+# 安装：.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+bleak>=3.1,<4            # BLE 扫描 / 连接（WinRT 后端）
+cryptography>=42         # HKDF / AES 等认证辅助
+pycryptodome>=3.20       # AES-CCM 数据加密
+requests>=2.31           # 小米云扫码登录
+aiohttp>=3.9             # 本地 HTTP API + 静态页服务
+pywebview>=6.0,<7        # 无边框透明悬浮窗（Edge WebView2）
+pystray>=0.19            # 系统托盘图标
+pillow>=10               # 托盘图标 / 截图工具

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>preview harness</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #1c2230; }
+  #wrap { position: absolute; left: 0; top: 0; width: 366px; height: 524px; overflow: hidden; }
+  iframe { width: 366px; height: 524px; border: 0; display: block; background: transparent; }
+</style>
+</head>
+<body>
+<div id="wrap"><iframe id="f" src="/"></iframe></div>
+<script>
+const view = new URLSearchParams(location.search).get('view') || 'dash';
+const ifr = document.getElementById('f');
+const wrapEl = document.getElementById('wrap');
+if (view === 'ball') {
+  // 悬浮球预览：把 iframe 缩成 68x68，底下垫一张彩色渐变看半透明效果
+  document.documentElement.style.cssText = 'height:524px;overflow:hidden';
+  document.body.style.cssText = 'height:524px;overflow:hidden;margin:0;background:linear-gradient(135deg,#3a4a63 0%,#243244 45%,#18222f 100%)';
+  // 贴在视口右边缘：和真窗口一样只露出左半个圆
+  wrapEl.style.left = '332px';
+  wrapEl.style.top = '228px';
+  wrapEl.style.width = '68px';
+  wrapEl.style.height = '68px';
+  ifr.style.width = '68px';
+  ifr.style.height = '68px';
+}
+
+function fakeQr() {
+  // 29x29 假二维码（仅用于界面预览）
+  const n = 29, s = 8, size = n * s;
+  let seed = 20261221;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  let rects = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    let on = rnd() > 0.52;
+    const finder = (r0, c0) => {
+      const rr = r - r0, cc = c - c0;
+      if (rr < 0 || rr > 6 || cc < 0 || cc > 6) return null;
+      const edge = rr === 0 || rr === 6 || cc === 0 || cc === 6;
+      const core = rr >= 2 && rr <= 4 && cc >= 2 && cc <= 4;
+      return edge || core;
+    };
+    const f = finder(0, 0) ?? finder(0, n - 7) ?? finder(n - 7, 0);
+    if (f !== null) on = f;
+    if (on) rects += `<rect x="${c * s}" y="${r * s}" width="${s}" height="${s}"/>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><g fill="#111">${rects}</g></svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+ifr.addEventListener('load', () => {
+  const w = ifr.contentWindow;
+  setTimeout(() => {
+    try {
+      const D = w.__dbg;
+      if (view === 'ball') { /* 已缩小 iframe，resize 会自动切到小球形态 */ }
+      else if (view === 'settings') { D.setTab('settings'); }
+      else if (view === 'look') {
+        D.setTab('settings');
+        setTimeout(() => {
+          const c = w.document.querySelector('#lookCard');
+          if (c) c.scrollIntoView({ block: 'start' });
+        }, 80);
+      }
+      else if (view === 'sheet') { D.openSheet('c1'); }
+      else if (view === 'menu') { D.setMenuOpen(true); D.renderMenu(); }
+      else if (view === 'empty') { D.stopPolling(); D.state.devices = []; D.render(); }
+      else if (view === 'login') {
+        D.stopPolling(); D.setLoginOpen(true);
+        D.state.login = { state: 'waiting', qr: fakeQr(), message: '用米家 App 扫下面的二维码', remain: 286, mode: 'qr' };
+        D.renderLogin();
+      } else if (view === 'pick') {
+        D.stopPolling(); D.setLoginOpen(true);
+        D.state.login = { state: 'need_pick', message: '账号下有 2 台设备，请选择要添加的那一台',
+          devices: [
+            { did: 'd1', name: 'CUKTECH 10 GaN Charger Ultra', model: 'njcuk.fitting.ad1204', mac: 'AA:BB:CC:DD:EE:FF' },
+            { did: 'd2', name: '酷态科 10U', model: 'njcuk.fitting.ad1204', mac: 'A4:C1:38:AB:CD:EF' },
+          ] };
+        D.renderLogin();
+      } else if (view === 'error') {
+        D.stopPolling(); D.setLoginOpen(true);
+        D.state.login = { state: 'error', message: '账号下没有可用的设备（需要在米家里添加过充电器）', mode: 'qr' };
+        D.renderLogin();
+      } else if (view === 'off') {
+        // 关掉 C3 和 A 口后截图（异步）
+        fetch('/api/devices/demo10u/ports/c3', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({on:false}) });
+        fetch('/api/devices/demo10u/ports/a', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({on:false}) });
+      } else if (view === 'guard') {
+        // 过压防护设置页：判定中 + 一条成功 + 一条失败记录
+        D.stopPolling();
+        const g = D.state.devices[0].guard;
+        const now = Date.now() / 1000;
+        Object.assign(g, {
+          active: true, alive: true, enabled: true, strict: false, ports: ['c1', 'c2'],
+          voltage: 15, current: 0.2, hold: 1,
+          pending: { c2: 0.7 }, trips: 2, seq: 2, log_total: 2,
+          log_file: '%LOCALAPPDATA%/CuktechWidget/data/guard-events.csv',
+          events: [
+            { seq: 2, ts: now - 20, port: 'c2', voltage: 20.0, current: 0.1, elapsed: 1.0, ok: true, error: '' },
+            { seq: 1, ts: now - 300, port: 'c1', voltage: 20.0, current: 0.1, elapsed: 1.1, ok: false, error: '设备响应超时' },
+          ],
+        });
+        D.state.ui.background = 'solid';
+        D.setTab('settings');
+      } else if (view === 'dash-offline') {
+        D.stopPolling();
+        const dev = D.state.devices[0];
+        Object.assign(dev, { phase: 'reconnecting', detail: '蓝牙已断开', connected: false, paused: false, total_power: 0 });
+        Object.assign(dev.guard, { active: false, enabled: true });
+        D.state.ui.background = 'solid';
+        D.render();
+      } else if (view === 'guard-offline') {
+        // 过压防护离线（断开/重连中）+ 上次离线时段 + 落盘记录
+        D.stopPolling();
+        const dev = D.state.devices[0];
+        Object.assign(dev, { phase: 'reconnecting', detail: '蓝牙已断开', connected: false, paused: false, total_power: 0 });
+        dev.ports.c1 = { ...dev.ports.c1, enabled: true, active: false, voltage: 0, current: 0, power: 0, protocol: 'idle' };
+        Object.assign(dev.guard, {
+          active: false, alive: true, enabled: true, strict: false, ports: ['c1', 'c2'],
+          voltage: 15, current: 0.2, hold: 1, pending: {}, trips: 2, seq: 2, log_total: 2,
+          log_file: '%LOCALAPPDATA%/CuktechWidget/data/guard-events.csv',
+          events: [
+            { seq: 2, ts: Date.now() / 1000 - 7200, port: 'c2', voltage: 20.0, current: 0.1, elapsed: 1.0, ok: true, error: '' },
+            { seq: 1, ts: Date.now() / 1000 - 9000, port: 'c1', voltage: 20.0, current: 0.1, elapsed: 1.1, ok: true, error: '' },
+          ],
+        });
+        const nowS = Date.now() / 1000;
+        D.state.guard_gap = { from_ts: nowS - 5400, to_ts: nowS, seconds: 5400 };
+        D.state.ui.background = 'solid';
+        D.render();
+        D.setTab('settings');
+      } else if (view === 'guard-trip') {
+        // 仪表盘：C2 刚被防护切断
+        D.stopPolling();
+        const dev = D.state.devices[0];
+        dev.ports.c2 = { ...dev.ports.c2, enabled: false, active: false, voltage: 0, current: 0, power: 0, protocol: 'idle' };
+        Object.assign(dev.guard, {
+          trips: 1, seq: 1, pending: {},
+          events: [{ seq: 1, ts: Date.now() / 1000 - 8, port: 'c2', voltage: 20.0, current: 0.0, elapsed: 2.0, ok: true, error: '' }],
+        });
+        D.render();
+      }
+    } catch (e) { document.title = 'ERR ' + e; }
+  }, 2300);
+});
+</script>
+</body>
+</html>

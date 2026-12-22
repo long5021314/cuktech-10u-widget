@@ -1,0 +1,33 @@
+# ---- 本地配置与凭据（含米家 token / BLE Key，绝不能提交）----
+config.json
+config.local.json
+!config.example.json
+
+# ---- 运行数据与日志 ----
+app.log
+*.log
+data/
+webview/
+
+# ---- 构建产物 ----
+dist/
+build/
+*.spec
+*.exe
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak

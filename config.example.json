@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "devices": [
+    {
+      "id": "dev_example",
+      "name": "CUKTECH 10 GaN Charger Ultra",
+      "model": "njcuk.fitting.ad1204",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "token": "<24 位 hex，米家扫码后自动填入，切勿提交真实值>",
+      "ble_key": "<32 位 hex，米家扫码后自动填入，切勿提交真实值>",
+      "did": "blt.3.example",
+      "guard": {
+        "enabled": true,
+        "strict": false,
+        "ports": ["c1", "c2"],
+        "voltage": 15.0,
+        "current": 0.2,
+        "hold": 1.0
+      },
+      "auto_stop": {
+        "enabled": true,
+        "minutes": 10,
+        "voltage": 15.0,
+        "ports": ["c1", "c2", "c3", "a"]
+      }
+    }
+  ],
+  "ui": {
+    "always_on_top": false,
+    "auto_start": true,
+    "background": "clear",
+    "dock_ball": true
+  }
+}

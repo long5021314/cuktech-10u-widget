@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Compile check
+        run: python -m compileall -q app.py backend tools
+
+      - name: JS syntax check
+        run: node --check web/app.js
+
+      - name: In-process tests (no Bluetooth, no server)
+        run: |
+          python tools/test_guard_persist.py
+          python tools/test_conn_demo.py
+          python tools/test_autostop_notify.py
+
+      - name: Demo integration tests + frontend self-test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Wait-Health([int]$Port) {
+            for ($i = 0; $i -lt 60; $i++) {
+              try {
+                Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 2 | Out-Null
+                return
+              } catch {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+            throw "demo server on port $Port did not become ready"
+          }
+
+          function Invoke-WithDemoServer {
+            param([string]$Name, [string]$Script, [string[]]$ScriptArgs = @())
+            $homeDir = Join-Path $env:RUNNER_TEMP ("cuk_" + $Name)
+            New-Item -ItemType Directory -Force -Path $homeDir | Out-Null
+            $env:CUKTECH_WIDGET_HOME = $homeDir
+            $proc = Start-Process -FilePath python -ArgumentList @('app.py', '--demo', '--server-only', '--port', '8794') -PassThru -WindowStyle Hidden
+            try {
+              Wait-Health 8794
+              & python $Script @ScriptArgs
+              if ($LASTEXITCODE -ne 0) { throw "$Script failed with exit code $LASTEXITCODE" }
+            } finally {
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Milliseconds 600
+            }
+          }
+
+          Invoke-WithDemoServer -Name 'guard' -Script 'tools/test_guard_demo.py'
+          Invoke-WithDemoServer -Name 'autostop' -Script 'tools/test_autostop_demo.py'
+          Invoke-WithDemoServer -Name 'selftest' -Script 'tools/run_selftest.py' -ScriptArgs @('http://127.0.0.1:8794/static/_selftest.html')

@@ -1,0 +1,41 @@
+name: Bug 反馈
+description: 遇到问题时请尽量提供以下信息
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > ⚠️ **提交前请确认不含敏感信息**：不要上传 `config.json`（里面有小米 token / BLE Key）、个人蓝牙地址、
+        > 完整 `app.log` 里的账号信息等。发日志片段前请先自行删减。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 设置页底部或 `/api/help` 里的版本号
+      placeholder: v0.8.4
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 系统 / 充电器固件
+      description: Windows 版本、使用 exe 还是源码、充电器固件版本（米家 App 里可看）
+      placeholder: Windows 11 24H2；exe；固件 2.1.2_0073
+    validations:
+      required: false
+  - type: textarea
+    id: what
+    attributes:
+      label: 问题描述
+      description: 发生了什么？期望是什么？复现步骤是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志 / 截图（已脱敏）
+      description: 可附 `app.log` 相关几行、`ctl.py status` 输出、面板截图等
+      render: text
+    validations:
+      required: false
