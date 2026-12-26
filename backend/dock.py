@@ -180,10 +180,11 @@ def left_mouse_down() -> bool:
 
 
 def ensure_topmost(hwnd: int) -> None:
-    """确保窗口带 WS_EX_TOPMOST（置顶但不抢焦点）。
+    """用户开启「窗口置顶」时兜底补 WS_EX_TOPMOST（置顶但不抢焦点）。
 
-    pywebview 的 on_top 个别情况下没生效（如配置里 always_on_top=false 但开启了
-    收起形态时），收起态窗口一旦被其它窗口盖住就看不见了，所以巡检线程每轮兜底。
+    0.8.5 起贴边悬浮球不再强制置顶（避免取消置顶没效果、挡游戏）：
+    只有 ``always_on_top=True`` 时巡检线程才调用本函数；取消置顶后由
+    ``app.py`` 的 SetWindowPos(HWND_NOTOPMOST) 把窗口降回普通层级。
     """
     try:
         ex = int(user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_EXSTYLE)) & 0xFFFFFFFF
@@ -652,8 +653,8 @@ class DockController(threading.Thread):
         if self._tool != dock_on:
             set_tool_window(hwnd, dock_on)
             self._tool = dock_on
-        if dock_on:
-            ensure_topmost(hwnd)     # 收起形态必须始终置顶（否则会被别的窗口盖住）
+        if bool(ui.get("always_on_top", True)):
+            ensure_topmost(hwnd)     # 只在开启置顶时兜底，悬浮球模式不再强制置顶
         scale = get_dpi_scale(hwnd)
         now = time.monotonic()
         self._push_meta(scale, pos)

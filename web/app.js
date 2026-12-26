@@ -151,18 +151,28 @@ function bindStatic() {
     menuOpen = !menuOpen;
     renderMenu();
   });
-  $('#btnPin').addEventListener('click', async () => {
-    if (STATE.ui.dock_ball !== false) {
-      toast('贴边悬浮球模式下窗口始终置顶；可在设置里关掉「贴边悬浮球」');
-      return;
-    }
+  $('#btnPin').addEventListener('click', async (e) => {
+    e.stopPropagation();
     const next = !STATE.ui.always_on_top;
     try {
       const r = await api('/api/ui', { method: 'POST', body: { always_on_top: next } });
       STATE.ui = r.ui;
       renderPin();
-      toast(next ? '窗口已置顶' : '已取消置顶');
+      toast(next ? '窗口已置顶' : '已取消置顶（小球和面板都不再置顶）');
     } catch (e) { toast(e.message, 'error'); }
+  });
+  $('#btnQuit').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.quit) {
+      toast('正在退出… 若开启过压防护，请在确认框点「是」');
+      try {
+        await window.pywebview.api.quit();
+      } catch (err) {
+        toast('退出请求失败：' + (err.message || err), 'error');
+      }
+    } else {
+      toast('请在系统托盘图标右键菜单里选择「退出」');
+    }
   });
   $('#btnMin').addEventListener('click', () => {
     if (window.pywebview && window.pywebview.api && window.pywebview.api.minimize) {
@@ -615,14 +625,12 @@ function render() {
 }
 
 function renderPin() {
-  const dock = STATE.ui.dock_ball !== false;
-  const on = !!STATE.ui.always_on_top || dock;
+  // 置顶只看 always_on_top，与贴边悬浮球解耦（取消置顶在两种形态下都生效）
+  const on = !!STATE.ui.always_on_top;
   const btn = $('#btnPin');
   btn.classList.toggle('on', on);
-  btn.classList.toggle('fixed', dock);
-  btn.title = dock
-    ? '贴边悬浮球模式：窗口始终置顶（可在设置里关掉贴边悬浮球）'
-    : (on ? '窗口已置顶（点击取消）' : '窗口置顶（点击开启）');
+  btn.classList.remove('fixed');
+  btn.title = on ? '窗口已置顶（点击取消）' : '窗口置顶（点击开启）';
 }
 
 function renderHero(dev) {

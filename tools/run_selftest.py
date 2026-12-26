@@ -45,7 +45,7 @@ CHROME = find_chrome()
 async def main() -> int:
     prof = tempfile.mkdtemp(prefix="cuk_cdp_")
     proc = subprocess.Popen([
-        CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+        CHROME, "--headless=new", "--disable-gpu", "--no-proxy-server", "--no-first-run", "--no-default-browser-check",
         f"--remote-debugging-port={PORT}", f"--user-data-dir={prof}", "--window-size=400,800", "about:blank",
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

@@ -1221,7 +1221,15 @@ class DeviceManager:
                         raise ApiError(f"{k} 必须是 true 或 false")
                     self.ui[k] = v
             self._save()
-            return dict(self.ui)
+            result = dict(self.ui)
+        # 锁外回调（置顶等偏好立即生效，不必等 _watch_ui 0.7s 轮询）
+        cb = getattr(self, "on_ui_changed", None)
+        if callable(cb):
+            try:
+                cb(result)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("应用界面设置变更回调失败: %s", exc)
+        return result
 
 
 def _safe_radio_reset() -> None:

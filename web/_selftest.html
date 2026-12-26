@@ -140,9 +140,17 @@ ifr.addEventListener('load', async () => {
     ok('pin toggled', toggled && before !== after, `${before} -> ${after}`);
     q('#btnPin').click();
     await waitFor(async () => (await api('/api/ui')).ui.always_on_top === before);
-    await fetch('/api/ui', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ dock_ball: true }) });
+    // 0.8.5：悬浮球模式不再强制置顶，图钉在悬浮球模式下也能切换取消置顶
+    await fetch('/api/ui', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ dock_ball: true, always_on_top: true }) });
     await waitFor(() => q('#btnPin').classList.contains('on'));
-    ok('pin forced on with dock', q('#btnPin').classList.contains('on'), q('#btnPin').title);
+    q('#btnPin').click();
+    const offWithDock = await waitFor(async () => (await api('/api/ui')).ui.always_on_top === false);
+    ok('pin toggle works with dock on', offWithDock && !q('#btnPin').classList.contains('on'), q('#btnPin').title);
+    q('#btnPin').click();
+    await waitFor(async () => (await api('/api/ui')).ui.always_on_top === true);
+    await fetch('/api/ui', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ always_on_top: before }) });
+    await waitFor(async () => (await api('/api/ui')).ui.always_on_top === before);
+    ok('quit button present', !!q('#btnQuit'));
 
     // 9. 过压防护（设置页 + 模拟注入 + 自动切断）
     d.querySelector('#tabs button[data-tab="settings"]').click();

@@ -89,6 +89,7 @@ button { font-family: inherit; }
 }
 .icon-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .icon-btn.on { color: #7fe3ff; background: rgba(74, 222, 255, 0.12); }
+.icon-btn.danger:hover { background: rgba(251, 113, 133, 0.16); color: #fb7185; }
 
 /* ---------------- 设备菜单 ---------------- */
 .menu {
